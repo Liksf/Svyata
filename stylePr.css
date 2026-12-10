@@ -64,6 +64,22 @@ a { color: inherit; text-decoration: none; }
   color: #0b2a45 !important;
 }
 
+#header-logout-btn {
+  background: none;
+  border: none;
+  color: #ff5a5a;
+  font-weight: bold;
+  cursor: pointer;
+  padding: 8px 4px;
+  font-family: inherit;
+  font-size: 14px;
+  transition: color 0.2s ease;
+}
+
+#header-logout-btn:hover {
+  color: #ffbcbc;
+}
+
 @media (min-width: 769px) {
   .nav-avatar {
     position: absolute;
@@ -73,6 +89,12 @@ a { color: inherit; text-decoration: none; }
   }
   .nav-avatar:hover {
     transform: translateY(-50%) scale(1.08);
+  }
+  #header-logout-btn {
+    position: absolute;
+    right: calc(4% + 55px);
+    top: 50%;
+    transform: translateY(-50%);
   }
 }
 
@@ -874,6 +896,17 @@ a { color: inherit; text-decoration: none; }
     background: rgba(214, 236, 255, .25);
   }
 
+  #header-logout-btn {
+    position: static;
+    transform: none;
+    width: 100%;
+    text-align: left;
+    padding: 12px 10px;
+    border-radius: 8px;
+    color: #ff5a5a;
+    font-size: 16px;
+  }
+
   .nav-backdrop {
     display: block;
     position: fixed;
@@ -1031,11 +1064,120 @@ a { color: inherit; text-decoration: none; }
   color: #4a6478;
   font-size: 14px;
 }
+/* Стили для модальных окон добавления */
+.modal {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 20, 40, 0.85);
+  backdrop-filter: blur(3px);
+  z-index: 200;
+  padding: 16px;
+}
+
+.modal.is-open {
+  display: flex;
+}
+
+.modal-content {
+  background: #fff;
+  width: min(500px, 100%);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: aiFadeIn 0.2s ease;
+}
+
+.modal-content h3 {
+  margin: 0 0 10px;
+  font-size: clamp(18px, 2vw, 22px);
+  color: #002647;
+  text-align: center;
+}
+
+.modal-content input[type="text"],
+.modal-content textarea {
+  width: 100%;
+  padding: 12px 16px;
+  border: 1.5px solid #c9dbea;
+  border-radius: 10px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.modal-content input[type="text"]:focus,
+.modal-content textarea:focus {
+  border-color: #5aa9e6;
+  box-shadow: 0 0 0 3px rgba(90, 169, 230, 0.2);
+}
+
+.modal-content input[type="file"] {
+  font-size: 14px;
+  color: #4a6478;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.modal-actions button {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.modal-actions button[id^="save"] {
+  background: linear-gradient(135deg, #d6ecff 0%, #a9d4ff 100%);
+  color: #123f67;
+}
+
+.modal-actions button[id^="save"]:hover {
+  background: linear-gradient(135deg, #c7e3ff 0%, #93c8ff 100%);
+  transform: translateY(-1px);
+}
+
+.modal-actions button[onclick] {
+  background: #f3f8fd;
+  color: #014078;
+}
+
+.modal-actions button[onclick]:hover {
+  background: #e2effa;
+}
+
+.btn-add {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 999px;
+  background: #014078;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  margin-bottom: 20px;
+}
+
+.btn-add:hover {
+  background: #002b52;
+}
 
 @media (max-width: 768px) {
   .page { margin: 16px auto; }
-
-
 
   .popup__card { width: 96vw; max-height: 92vh; }
   .popup__content { padding: 14px 16px 18px; }
@@ -1095,6 +1237,6 @@ a { color: inherit; text-decoration: none; }
   .pin {
     padding: 6px 13px;
     font-size: 13px;
-    min-width: 38px ;
+    min-width: 38px;
   }
 }

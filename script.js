@@ -138,54 +138,61 @@ function optimizeRouteOrder(routeIds) {
 }
 
 async function getRouteFromAI(answers) {
+  const locationList = PARK_LOCATIONS.map(l => `- ${l.id}: ${l.name} (${l.desc})`).join('\n');
   const allowedIds = PARK_LOCATIONS.map(l => l.id);
-
-  const locationList = PARK_LOCATIONS.map(l =>
-    `- ${l.id}: ${l.name} (${l.desc})`
-  ).join('\n');
 
   const prompt = `Ты — помощник по парку.
 Пользователь ответил: ${answers}
 
-Вот ЕДИНСТВЕННЫЕ доступные локации (id, название, описание):
+Вот доступные локации:
 ${locationList}
 
-ЖЁСТКОЕ ПРАВИЛО:
-- Выбирай ТОЛЬКО id из списка выше.
-- НЕ придумывай новые id.
-- НЕ используй id, которых нет в списке.
-- Разрешённые id: ${allowedIds.join(', ')}
+Выбери 4-6 локаций в логичном порядке.
+Ответь ТОЛЬКО JSON-массивом id. Пример: ["bagach","kupalle"].`;
 
-Выбери 4-6 локаций в логичном порядке для прогулки.
-Ответь ТОЛЬКО JSON-массивом id. Пример: ["bagach","foodcourt","kupalle"]`;
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer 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',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: 'google/gemini-2.0-flash-lite-001:free',
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
 
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': 'Bearer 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',
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model: 'openrouter/free',
-      messages: [{ role: 'user', content: prompt }]
-    })
-  });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.error?.message || 'Ошибка ' + response.status);
+    }
 
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || 'Ошибка OpenRouter ' + response.status);
+    const data = await response.json();
+    const text = data.choices[0].message.content.trim();
+    const jsonMatch = text.match(/\[.*\]/s);
+    
+    if (!jsonMatch) throw new Error('ИИ вернул не JSON');
+    
+    let routeIds = JSON.parse(jsonMatch[0]);
+    routeIds = routeIds.filter(id => allowedIds.includes(id));
+    
+    if (routeIds.length < 2) throw new Error('Недостаточно локаций');
+    return routeIds;
 
-  const text = data.choices[0].message.content.trim();
-  const jsonMatch = text.match(/\[.*\]/s);
-  if (!jsonMatch) throw new Error('AI вернул не JSON');
-
-  let routeIds = JSON.parse(jsonMatch[0]);
-
-  routeIds = routeIds.filter(id => allowedIds.includes(id));
-
-  if (routeIds.length < 2) {
-    throw new Error('ИИ не выбрал ни одной корректной локации');
+  } catch (err) {
+    console.warn('ИИ недоступен, используется локальный выбор:', err);
+    const text = answers.toLowerCase();
+    if (text.includes('скейт') || text.includes('движ') || text.includes('ролик') || text.includes('вело')) {
+      return ['maslenitsa', 'skatepark', 'stage'];
+    } else if (text.includes('дет') || text.includes('ребен') || text.includes('площадк')) {
+      return ['sand-playground', 'kolyadovshchiki', 'star'];
+    } else if (text.includes('спокой') || text.includes('тих') || text.includes('уедин')) {
+      return ['gazebo', 'kupalle-relax', 'bagach'];
+    } else {
+      return ['kupalle', 'bagach', 'maslenitsa', 'kolyadovshchiki'];
+    }
   }
-  return routeIds;
 }
 
 function drawSmoothRoute(routeIds, canvasId) {
@@ -341,7 +348,9 @@ document.addEventListener('DOMContentLoaded', function () {
         });
       });
 
-      window.saveRoute({ name: routeName, points: routeIds, date: new Date().toLocaleString('ru-RU') });
+      if (window.saveRoute) {
+        window.saveRoute({ name: routeName, points: routeIds, date: new Date().toLocaleString('ru-RU') });
+      }
       closeModal();
       input.value = '';
     } catch (err) {
@@ -369,44 +378,6 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 document.addEventListener('DOMContentLoaded', function () {
-  const uploadBtn = document.getElementById('upload-photo-btn');
-  const input = document.getElementById('photo-input');
-  const gallery = document.getElementById('photo-gallery');
-  const viewer = document.getElementById('photo-viewer');
-  const viewerImg = document.getElementById('photo-viewer-img');
-  const deleteBtn = document.getElementById('photo-delete-btn');
-  if (!uploadBtn || !input || !gallery || !viewer) return;
-
-  const photos = [];
-  let activeIndex = -1;
-
-  function closeViewer() { viewer.classList.remove('is-open'); viewer.setAttribute('aria-hidden', 'true'); activeIndex = -1; }
-  function render() {
-    gallery.innerHTML = '';
-    photos.forEach((photo, index) => {
-      const item = document.createElement('div');
-      item.className = 'account-photo__item';
-      const img = document.createElement('img');
-      img.src = photo.url; img.className = 'account-photo__img';
-      item.appendChild(img);
-      item.addEventListener('click', () => { activeIndex = index; viewerImg.src = photo.url; viewer.classList.add('is-open'); viewer.setAttribute('aria-hidden', 'false'); });
-      gallery.appendChild(item);
-    });
-  }
-
-  uploadBtn.addEventListener('click', () => input.click());
-  input.addEventListener('change', () => {
-    if (input.files) Array.from(input.files).forEach(file => { if (file.type.startsWith('image/')) photos.push({ url: URL.createObjectURL(file) }); });
-    render(); input.value = '';
-  });
-
-  deleteBtn.addEventListener('click', () => {
-    if (activeIndex >= 0 && photos[activeIndex]) { URL.revokeObjectURL(photos[activeIndex].url); photos.splice(activeIndex, 1); closeViewer(); render(); }
-  });
-  viewer.querySelectorAll('[data-close-photo]').forEach(el => el.addEventListener('click', closeViewer));
-});
-
-document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-goto]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation(); document.querySelectorAll('.popup').forEach(p => p.classList.remove('is-open'));
@@ -430,52 +401,6 @@ document.addEventListener('DOMContentLoaded', function () {
   backdrop.addEventListener('click', closeMenu);
   navLinks.querySelectorAll('.nav-link').forEach(l => l.addEventListener('click', closeMenu));
   window.addEventListener('resize', () => { if (window.innerWidth > 768) closeMenu(); });
-});
-
-document.addEventListener('DOMContentLoaded', function () {
-  const STORAGE_KEY = 'savedRoutes';
-  const listEl = document.getElementById('saved-routes-list');
-  const emptyEl = document.getElementById('saved-routes-empty');
-  if (!listEl) return;
-
-  function loadRoutes() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (e) { return []; } }
-  function saveRoutes(routes) { localStorage.setItem(STORAGE_KEY, JSON.stringify(routes)); }
-
-  function renderRoutes() {
-    const routes = loadRoutes();
-    listEl.querySelectorAll('.route-item').forEach(el => el.remove());
-    if (!routes.length) { if (emptyEl) emptyEl.hidden = false; return; }
-    if (emptyEl) emptyEl.hidden = true;
-
-    routes.forEach(route => {
-      const item = document.createElement('div'); item.className = 'route-item';
-      const info = document.createElement('div'); info.className = 'route-item__info';
-      const title = document.createElement('p'); title.className = 'route-item__title'; title.textContent = route.name || 'Маршрут';
-      const date = document.createElement('p'); date.className = 'route-item__date'; date.textContent = route.date || '';
-      info.appendChild(title); info.appendChild(date);
-
-      const actions = document.createElement('div'); actions.className = 'route-item__actions';
-      const openBtn = document.createElement('button'); openBtn.className = 'route-item__btn'; openBtn.textContent = 'Открыть';
-      openBtn.addEventListener('click', () => window.dispatchEvent(new CustomEvent('route:open', { detail: route })));
-
-      const delBtn = document.createElement('button'); delBtn.className = 'route-item__btn route-item__btn--delete'; delBtn.textContent = 'Удалить';
-      delBtn.addEventListener('click', () => { saveRoutes(loadRoutes().filter(r => r.id !== route.id)); renderRoutes(); });
-
-      actions.appendChild(openBtn); actions.appendChild(delBtn);
-      item.appendChild(info); item.appendChild(actions);
-      listEl.appendChild(item);
-    });
-  }
-
-  window.saveRoute = function (route) {
-    const routes = loadRoutes();
-    route.id = route.id || ('route-' + Date.now());
-    route.date = route.date || new Date().toLocaleString('ru-RU');
-    routes.unshift(route); saveRoutes(routes); renderRoutes();
-  };
-
-  renderRoutes();
-  document.addEventListener('click', e => { if (e.target.closest('.nav-link[data-target="account"]')) renderRoutes(); });
 });
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -507,6 +432,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 });
+
 window.addEventListener('load', function () {
   const supabase = window.supabaseClient;
   if (!supabase) return console.error('Supabase не подключен');
@@ -515,12 +441,149 @@ window.addEventListener('load', function () {
   const passInput = document.getElementById('auth-password');
   const btnLogin = document.getElementById('btn-login');
   const btnRegister = document.getElementById('btn-register');
-  const btnLogout = document.getElementById('btn-logout');
   const statusEl = document.getElementById('auth-status');
+  const headerLogoutBtn = document.getElementById('header-logout-btn');
 
+  const uploadBtn = document.getElementById('upload-photo-btn');
+  const photoInput = document.getElementById('photo-input');
+  const gallery = document.getElementById('photo-gallery');
+  const viewer = document.getElementById('photo-viewer');
+  const viewerImg = document.getElementById('photo-viewer-img');
+  const deleteBtn = document.getElementById('photo-delete-btn');
 
-  btnRegister?.addEventListener('click', async () => {
-    const { data, error } = await supabase.auth.signUp({
+  const routesListEl = document.getElementById('saved-routes-list');
+  const routesEmptyEl = document.getElementById('saved-routes-empty');
+  
+  const newsContainer = document.getElementById('section-news');
+  const menuContainer = document.getElementById('section-menu');
+  const homeNewsContainer = document.querySelector('.news-block');
+
+  function getBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = error => reject(error);
+    });
+  }
+
+  async function loadNews() {
+    const { data } = await supabase.from('news').select('*').order('created_at', { ascending: false });
+    if (!newsContainer) return;
+
+    newsContainer.innerHTML = '<h2 class="section__title">Навіны</h2>';
+    const addBtn = document.createElement('button');
+    addBtn.className = 'moderator-only btn-add'; addBtn.id = 'btn-add-news'; 
+    addBtn.textContent = '➕ Добавить новость'; addBtn.style.display = 'none';
+    newsContainer.appendChild(addBtn);
+
+    if (homeNewsContainer && data) {
+      const featured = data.filter(n => n.is_featured).slice(0, 3);
+      homeNewsContainer.innerHTML = '<h2 class="news-block__title">Навіны</h2>';
+      featured.forEach(n => {
+        homeNewsContainer.innerHTML += `<article class="news-card news-card--clickable" data-news="${n.id}">
+            <h3 class="news-card__title">${n.title}</h3>
+            <p class="news-card__text">${n.content.substring(0, 100)}...</p>
+          </article>`;
+      });
+    }
+
+    if (data) {
+      data.forEach(n => {
+        const card = document.createElement('article');
+        card.className = 'news-card news-card--clickable';
+        card.innerHTML = `
+          <h3 class="news-card__title">${n.title}</h3>
+          <p class="news-card__text">${n.content}</p>
+        `;
+        card.onclick = () => {
+           const popup = document.getElementById('news-popup-1');
+           popup.querySelector('.popup__title').textContent = n.title;
+           popup.querySelector('.popup__text').innerHTML = n.content;
+           const img = popup.querySelector('.popup__img');
+           if (n.image_url) { img.src = n.image_url; img.style.display = 'block'; } else { img.style.display = 'none'; }
+           popup.classList.add('is-open');
+        };
+        newsContainer.appendChild(card);
+      });
+    }
+    
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).single();
+      if (roleData && roleData.role === 'moderator') addBtn.style.display = 'block';
+    }
+  }
+
+  async function loadMenu() {
+    const { data } = await supabase.from('menu').select('*').order('created_at', { ascending: false });
+    if (!menuContainer) return;
+
+    menuContainer.innerHTML = '<h2 class="section__title">Меню</h2>';
+    const addBtn = document.createElement('button');
+    addBtn.className = 'moderator-only btn-add'; addBtn.id = 'btn-add-menu'; 
+    addBtn.textContent = '➕ Добавить блюдо'; addBtn.style.display = 'none';
+    menuContainer.appendChild(addBtn);
+
+    if (data) {
+      const list = document.createElement('div');
+      list.className = 'menu-list';
+      data.forEach(m => {
+        const card = document.createElement('article');
+        card.className = 'menu-card';
+        card.innerHTML = `
+          <img src="${m.image_url || '#'}" alt="${m.title}" class="menu-img" style="object-fit: cover;">
+          <div class="menu-card__body">
+            <h3 class="menu-title">${m.title}</h3>
+            <p class="menu-text">${m.description}</p>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+      menuContainer.appendChild(list);
+    }
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).single();
+      if (roleData && roleData.role === 'moderator') addBtn.style.display = 'block';
+    }
+  }
+
+  document.addEventListener('click', async (e) => {
+    if (e.target && e.target.id === 'btn-add-news') {
+      document.getElementById('modal-add-news').classList.add('is-open');
+    }
+    if (e.target && e.target.id === 'btn-add-menu') {
+      document.getElementById('modal-add-menu').classList.add('is-open');
+    }
+    if (e.target && e.target.id === 'save-news-btn') {
+      const title = document.getElementById('news-title').value;
+      const desc = document.getElementById('news-desc').value;
+      const file = document.getElementById('news-image').files[0];
+      let imgUrl = '';
+      if (file) imgUrl = await getBase64(file);
+      const isFeatured = confirm('Сделать эту новость главной (на Главной странице)?');
+      
+      await supabase.from('news').insert({ title, content: desc, image_url: imgUrl, is_featured: isFeatured });
+      document.getElementById('modal-add-news').classList.remove('is-open');
+      loadNews();
+    }
+    if (e.target && e.target.id === 'save-menu-btn') {
+      const title = document.getElementById('menu-title').value;
+      const desc = document.getElementById('menu-desc').value;
+      const file = document.getElementById('menu-image').files[0];
+      let imgUrl = '';
+      if (file) imgUrl = await getBase64(file);
+      
+      await supabase.from('menu').insert({ title, description: desc, image_url: imgUrl });
+      document.getElementById('modal-add-menu').classList.remove('is-open');
+      loadMenu();
+    }
+  });
+
+   btnRegister?.addEventListener('click', async () => {
+    const { error } = await supabase.auth.signUp({
       email: emailInput.value,
       password: passInput.value,
     });
@@ -528,65 +591,163 @@ window.addEventListener('load', function () {
     if (error) {
       statusEl.textContent = 'Ошибка: ' + error.message;
     } else {
-      if (data.user) {
-        await supabase.from('user_roles').insert({ user_id: data.user.id, role: 'user' });
-      }
       statusEl.textContent = 'Успешно! Теперь войдите.';
     }
   });
+
   btnLogin?.addEventListener('click', async () => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email: emailInput.value,
-      password: passInput.value,
-    });
+    const { error } = await supabase.auth.signInWithPassword({ email: emailInput.value, password: passInput.value });
     if (error) statusEl.textContent = 'Ошибка: ' + error.message;
+    else { statusEl.textContent = ''; updateUI(); }
   });
-  btnLogout?.addEventListener('click', async () => {
-    await supabase.auth.signOut();
-  });
+
+  headerLogoutBtn?.addEventListener('click', async () => await supabase.auth.signOut());
 
   async function updateUI() {
-  const { data: { session } } = await supabase.auth.getSession();
-  
-  const authForm = document.getElementById('auth-form');
-  const userProfile = document.getElementById('user-profile');
-  const userNickname = document.getElementById('user-nickname');
-  const userEmail = document.getElementById('user-email');
-  const btnLogout = document.getElementById('btn-logout');
-  const statusEl = document.getElementById('auth-status');
-
-  if (session) {
-    authForm.hidden = true;
-    userProfile.hidden = false;
-    btnLogout.hidden = false;
-
-    const email = session.user.email;
-    const nick = email.split('@')[0];
+    const { data: { session } } = await supabase.auth.getSession();
     
-    userNickname.textContent = `Привет, ${nick}!`;
-    userEmail.textContent = email;
+    const authForm = document.getElementById('auth-form');
+    const userProfile = document.getElementById('user-profile');
+    const userNickname = document.getElementById('user-nickname');
+    const userEmail = document.getElementById('user-email');
 
-    const { data: roleData } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', session.user.id)
-      .single();
-
-    const role = roleData ? roleData.role : 'user';
-
-    document.querySelectorAll('.moderator-only').forEach(el => {
-      if (el.id !== 'btn-logout') {
-        el.hidden = role !== 'moderator';
+    if (session) {
+      if (authForm) authForm.style.display = 'none';
+      if (userProfile) userProfile.style.display = 'block';
+      if (headerLogoutBtn) headerLogoutBtn.style.display = 'block'; 
+      if (userNickname) {
+        const email = session.user.email;
+        const nick = email.split('@')[0];
+        userNickname.textContent = `Привет, ${nick}!`;
+        if (userEmail) userEmail.textContent = email;
       }
-    });
-    
-  } else {
-    authForm.hidden = false;
-    userProfile.hidden = true;
-    btnLogout.hidden = true;
-    
-    statusEl.textContent = '';
-    document.querySelectorAll('.moderator-only').forEach(el => el.hidden = true);
+      
+      loadPhotos();
+      loadRoutes();
+      loadNews();
+      loadMenu();
+      
+    } else {
+      if (authForm) authForm.style.display = 'flex';
+      if (userProfile) userProfile.style.display = 'none';
+      if (headerLogoutBtn) headerLogoutBtn.style.display = 'none';
+      
+      if (gallery) gallery.innerHTML = '';
+      if (routesListEl) routesListEl.innerHTML = '';
+      document.querySelectorAll('.moderator-only').forEach(el => el.style.display = 'none');
+      loadNews();
+      loadMenu();
+    }
   }
-}
+
+  function closeViewer() { 
+    if (viewer) {
+      viewer.classList.remove('is-open'); 
+      viewer.setAttribute('aria-hidden', 'true'); 
+    }
+  }
+
+  async function loadPhotos() {
+    if (!gallery) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+
+    const { data, error } = await supabase.from('user_reviews').select('id, image_url').order('created_at', { ascending: false });
+    if (error) return;
+
+    gallery.innerHTML = '';
+    data.forEach(photo => {
+      const item = document.createElement('div');
+      item.className = 'account-photo__item';
+      const img = document.createElement('img');
+      img.src = photo.image_url; 
+      img.className = 'account-photo__img';
+      item.appendChild(img);
+      
+      item.addEventListener('click', () => { 
+        item.dataset.id = photo.id;
+        viewerImg.src = photo.image_url; 
+        viewer.classList.add('is-open'); 
+        viewer.setAttribute('aria-hidden', 'false'); 
+      });
+      gallery.appendChild(item);
+    });
+  }
+
+  uploadBtn?.addEventListener('click', () => photoInput.click());
+
+  photoInput?.addEventListener('change', async () => {
+    if (!photoInput.files || !photoInput.files.length) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { alert('Войдите в аккаунт, чтобы загрузить фото.'); return; }
+
+    Array.from(photoInput.files).forEach(file => {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const base64Image = e.target.result;
+        const { error } = await supabase.from('user_reviews').insert({ user_id: session.user.id, image_url: base64Image });
+        if (!error) loadPhotos();
+      };
+      reader.readAsDataURL(file);
+    });
+    photoInput.value = '';
+  });
+
+  deleteBtn?.addEventListener('click', async () => {
+    const itemToDelete = gallery.querySelector('.account-photo__item[data-id]');
+    if (!itemToDelete) return;
+    const photoId = itemToDelete.dataset.id;
+    if (!photoId) return;
+
+    const { error } = await supabase.from('user_reviews').delete().eq('id', photoId);
+    if (!error) { closeViewer(); loadPhotos(); }
+  });
+
+  viewer?.querySelectorAll('[data-close-photo]').forEach(el => el.addEventListener('click', closeViewer));
+
+  async function loadRoutes() {
+    if (!routesListEl) return;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+
+    const { data, error } = await supabase.from('user_routes').select('*').order('created_at', { ascending: false });
+    if (error) return;
+
+    routesListEl.querySelectorAll('.route-item').forEach(el => el.remove());
+    if (!data.length) { if (routesEmptyEl) routesEmptyEl.hidden = false; return; }
+    if (routesEmptyEl) routesEmptyEl.hidden = true;
+
+    data.forEach(route => {
+      const item = document.createElement('div'); item.className = 'route-item';
+      const info = document.createElement('div'); info.className = 'route-item__info';
+      const title = document.createElement('p'); title.className = 'route-item__title'; title.textContent = route.name || 'Маршрут';
+      const date = document.createElement('p'); date.className = 'route-item__date'; date.textContent = new Date(route.created_at).toLocaleString('ru-RU');
+      info.appendChild(title); info.appendChild(date);
+
+      const actions = document.createElement('div'); actions.className = 'route-item__actions';
+      const openBtn = document.createElement('button'); openBtn.className = 'route-item__btn'; openBtn.textContent = 'Открыть';
+      openBtn.addEventListener('click', () => window.dispatchEvent(new CustomEvent('route:open', { detail: { points: route.points } })));
+
+      const delBtn = document.createElement('button'); delBtn.className = 'route-item__btn route-item__btn--delete'; delBtn.textContent = 'Удалить';
+      delBtn.addEventListener('click', async () => { 
+        await supabase.from('user_routes').delete().eq('id', route.id);
+        loadRoutes(); 
+      });
+
+      actions.appendChild(openBtn); actions.appendChild(delBtn);
+      item.appendChild(info); item.appendChild(actions);
+      routesListEl.appendChild(item);
+    });
+  }
+
+  window.saveRoute = async function (route) {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+    await supabase.from('user_routes').insert({ user_id: session.user.id, name: route.name, points: route.points });
+    loadRoutes();
+  };
+
+  supabase.auth.onAuthStateChange(() => updateUI());
+  updateUI();
 });
