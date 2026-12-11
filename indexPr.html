@@ -117,78 +117,26 @@
 
       <div class="news-block">
         <h2 class="news-block__title">Навіны</h2>
-
-        <article class="news-card">
-          <h3 class="news-card__title">Купалле ў парку</h3>
-          <p class="news-card__text">Свята з агнём і вянкамі пройдзе ў канцы чэрвеня. Уваход вольны.</p>
-        </article>
-
-        <article class="news-card">
-          <h3 class="news-card__title">Масленіца: праграма</h3>
-          <p class="news-card__text">Бліны, гульні і канцэрт. Пачатак у 12:00 каля галоўнай сцэны.</p>
-        </article>
-
-        <article class="news-card">
-          <h3 class="news-card__title">Калядныя вечары</h3>
-          <p class="news-card__text">Калядкі і віншаванні. Падрабязнасці з'явяцца ў снежні.</p>
-        </article>
       </div>
     </section>
 
     <section class="section" id="section-news" hidden>
       <h2 class="section__title">Навіны</h2>
       <button class="moderator-only btn-add" id="btn-add-news" style="display: none; margin-bottom: 20px;">Добавить новость</button>
-
-      <article class="news-card news-card--clickable" data-news="1">
-        <h3 class="news-card__title">Купалле ў парку</h3>
-        <p class="news-card__text">Свята з агнём і вянкамі пройдзе ў канцы чэрвеня. Уваход вольны.</p>
-      </article>
-
-      <article class="news-card news-card--clickable" data-news="2">
-        <h3 class="news-card__title">Масленіца: праграма</h3>
-        <p class="news-card__text">Бліны, гульні і канцэрт. Пачатак у 12:00 каля галоўнай сцэны.</p>
-      </article>
-
-      <article class="news-card news-card--clickable" data-news="3">
-        <h3 class="news-card__title">Калядныя вечары</h3>
-        <p class="news-card__text">Калядкі і віншаванні. Падрабязнасці з'явяцца ў снежні.</p>
-      </article>
+      <button class="moderator-only btn-add" id="btn-featured-news" style="display: none; margin-bottom: 20px;">Выбрать главные новости</button>
     </section>
 
     <section class="section" id="section-menu" hidden>
       <h2 class="section__title">Меню</h2>
       <button class="moderator-only btn-add" id="btn-add-menu" style="display: none; margin-bottom: 20px;"> Добавить блюдо</button>
 
-      <div class="menu-list">
-        <article class="menu-card">
-          <img src="Как приготовить идеальные драники.jpg" alt="Драники" class="menu-img">
-          <div class="menu-card__body">
-            <h3 class="menu-title">Драники</h3>
-            <p class="menu-text">Сытные картофельные оладьи с румяной хрустящей корочкой и мягкой серединой.</p>
-          </div>
-        </article>
-
-        <article class="menu-card">
-          <img src="Тру картошку и мешаю с фаршем_ ленивые картофельные беляши — сытнее драников, интереснее котлет.jpg" alt="Колдуны" class="menu-img">
-          <div class="menu-card__body">
-            <h3 class="menu-title">Колдуны</h3>
-            <p class="menu-text">Драники или лепёшки из тёртого сырого картофеля с мясным фаршем (на выбор: курица, свинина, говядина), луком и специями внутри.</p>
-          </div>
-        </article>
-
-        <article class="menu-card">
-          <img src="big_818468.jpg" alt="Клецки" class="menu-img">
-          <div class="menu-card__body">
-            <h3 class="menu-title">Клецки</h3>
-            <p class="menu-text">Небольшие отварные кусочки или шарики теста с мясным фаршем (на выбор: курица, свинина, говядина), луком и специями внутри.</p>
-          </div>
-        </article>
-      </div>
     </section>
 
     <section class="section" id="section-Sign-upForEveningGatherings" hidden>
       <h2 class="section__title">Запіс на вячоркі</h2>
-      <p class="section__empty-text">Тут пакуль пуста.</p>
+      <button class="moderator-only btn-add" id="btn-add-event" style="display: none; margin-bottom: 20px;">Добавить мероприятие</button>
+      <div class="events-list" id="events-list"></div>
+      <p class="section__empty-text" id="events-empty">Тут пакуль пуста.</p>
     </section>
 
     <section class="section section--empty" id="section-account" hidden>
@@ -273,37 +221,12 @@
     </div>
   </div>
 
-  <div class="popup" id="news-popup-1">
+  <div class="popup news-popup" id="news-popup" aria-hidden="true">
     <div class="popup__card">
-      <img src="3244a8739a9cdf385dcfb017215b941d.jpg" alt="Купалле ў парку" class="popup__img">
+      <img src="" alt="" class="popup__img" id="news-popup-img" style="display: none;">
       <div class="popup__content">
-        <h3 class="popup__title">Купалле ў парку</h3>
-        <p class="popup__text">Свята з агнём і вянкамі пройдзе ў канцы чэрвеня. Уваход вольны. Тут можна дадаць любы тэкст і некалькі карцінак — картка пракручваецца ўнутры.</p>
-        <p class="popup__text">Дадатковы абзац: апісанне падзей, час, месца збору, што ўзяць з сабой.</p>
-      </div>
-      <button class="popup__close" aria-label="Закрыць">×</button>
-    </div>
-  </div>
-
-  <div class="popup" id="news-popup-2">
-    <div class="popup__card">
-      <img src="_65de6__resized_1646050516_mceclip0.png" alt="Масленіца: праграма" class="popup__img">
-      <div class="popup__content">
-        <h3 class="popup__title">Масленіца: праграма</h3>
-        <p class="popup__text">Бліны, гульні і канцэрт. Пачатак у 12:00 каля галоўнай сцэны.</p>
-        <p class="popup__text">Дадатковы абзац з падрабязнасцямі.</p>
-      </div>
-      <button class="popup__close" aria-label="Закрыць">×</button>
-    </div>
-  </div>
-
-  <div class="popup" id="news-popup-3">
-    <div class="popup__card">
-      <img src="3qvv3jvpxwrmto62motiomv6k61pzhyn.webp" alt="Калядныя вечары" class="popup__img">
-      <div class="popup__content">
-        <h3 class="popup__title">Калядныя вечары</h3>
-        <p class="popup__text">Калядкі і віншаванні. Падрабязнасці з'явяцца ў снежні.</p>
-        <p class="popup__text">Дадатковы абзац з падрабязнасцямі.</p>
+        <h3 class="popup__title" id="news-popup-title"></h3>
+        <p class="popup__text" id="news-popup-text"></p>
       </div>
       <button class="popup__close" aria-label="Закрыць">×</button>
     </div>
@@ -317,6 +240,35 @@
     <div class="modal-actions">
       <button id="save-news-btn">Сохранить</button>
       <button onclick="document.getElementById('modal-add-news').classList.remove('is-open')">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal-featured-news">
+  <div class="modal-content">
+    <h3>Главные новости</h3>
+    <p class="modal-hint">Отметьте новости. Они появятся на Главной странице.</p>
+    <div class="featured-news-list" id="featured-news-list"></div>
+    <div class="modal-actions">
+      <button id="save-featured-btn">Сохранить</button>
+      <button onclick="document.getElementById('modal-featured-news').classList.remove('is-open')">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal-add-event">
+  <div class="modal-content">
+    <h3 id="modal-add-event-title">Добавить мероприятие</h3>
+    <input type="text" id="event-title" placeholder="Название мероприятия">
+    <textarea id="event-desc" placeholder="Описание" rows="4"></textarea>
+    <label class="modal-label" for="event-start">Начало</label>
+    <input type="datetime-local" id="event-start">
+    <label class="modal-label" for="event-end">Конец</label>
+    <input type="datetime-local" id="event-end">
+    <input type="number" id="event-seats" min="1" step="1" placeholder="Количество мест">
+    <div class="modal-actions">
+      <button id="save-event-btn">Сохранить</button>
+      <button onclick="document.getElementById('modal-add-event').classList.remove('is-open')">Отмена</button>
     </div>
   </div>
 </div>

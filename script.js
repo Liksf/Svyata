@@ -42,7 +42,10 @@ const PARK_PATHS = {
     p73: { x: 15.0,  y: 60.3 }, p74: { x: 12.5,  y: 54.9 }, p75: { x: 6.1,   y: 51.7 },
     p76: { x: 12.5,  y: 46.8 }, p77: { x: 4.9,   y: 45.1 }, p78: { x: 5.2,   y: 37.4 },
     p79: { x: 3.8,   y: 31.4 }, p80: { x: 3.5,   y: 19.6 }, p81: { x: 3.7,   y: 13.5 },
-    p82: { x: 35.7,  y: 94.6 }, p83: { x: 37.7,  y: 90.2 }
+    p82: { x: 35.7,  y: 94.6 }, p83: { x: 37.7,  y: 90.2 },
+    p84: { x: 24.5,  y: 65.5 }, p85: { x: 31.0,  y: 67.5 }, p86: { x: 38.0,  y: 68.5 },
+    p87: { x: 45.0,  y: 69.5 }, p88: { x: 51.5,  y: 69.5 }, p89: { x: 60.0,  y: 71.0 },
+    p90: { x: 68.0,  y: 72.4 }
   },
   edges: [
     ['p1','p2'], ['p2','p3'], ['p3','p4'], ['p4','p5'], ['p5','p6'], ['p6','p7'], ['p7','p8'], ['p8','p9'], ['p9','p10'], ['p10','p11'],
@@ -53,7 +56,8 @@ const PARK_PATHS = {
     ['p51','p52'], ['p52','p53'], ['p53','p54'], ['p14','p54'], ['p35','p55'], ['p55','p56'], ['p56','p57'], ['p57','p58'], ['p58','p59'], ['p59','p60'],
     ['p60','p61'], ['p61','p62'], ['p62','p63'], ['p63','p64'], ['p64','p65'], ['p64','p66'], ['p66','p28'], ['p28','p67'], ['p67','p68'], ['p68','p69'],
     ['p69','p70'], ['p70','p71'], ['p71','p72'], ['p72','p20'], ['p11','p73'], ['p73','p74'], ['p74','p75'], ['p75','p76'], ['p76','p44'], ['p75','p77'],
-    ['p77','p78'], ['p78','p79'], ['p79','p80'], ['p80','p81'], ['p81','p82'], ['p82','p83'], ['p83','p1']
+    ['p77','p78'], ['p78','p79'], ['p79','p80'], ['p80','p81'], ['p81','p82'], ['p82','p83'], ['p83','p1'],
+    ['p12','p60'], ['p11','p84'], ['p84','p85'], ['p85','p86'], ['p86','p87'], ['p87','p88'], ['p88','p89'], ['p89','p90'], ['p90','p66'], ['p12','p86']
   ]
 };
 
@@ -101,26 +105,40 @@ function findPathOnGraph(startId, endId) {
   return path;
 }
 
+// Длина пути между двумя точками по дорожкам парка, а не по прямой
+function pathDistanceBetweenNodes(nodeA, nodeB) {
+  if (!nodeA || !nodeB) return Infinity;
+  if (nodeA === nodeB) return 0;
+  const path = findPathOnGraph(nodeA, nodeB);
+  if (!path) return Infinity;
+  let len = 0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = PARK_PATHS.nodes[path[i]];
+    const b = PARK_PATHS.nodes[path[i + 1]];
+    len += Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  return len;
+}
+
 function optimizeRouteOrder(routeIds) {
-  if (routeIds.length < 3) return routeIds;
+  if (routeIds.length < 3) return routeIds.slice();
   const getNode = (id) => LOCATION_TO_NODE[id];
-  const getCoords = (nodeId) => PARK_PATHS.nodes[nodeId];
+  const cache = {};
   const dist = (a, b) => {
-    const p1 = getCoords(a); const p2 = getCoords(b);
-    if (!p1 || !p2) return Infinity;
-    return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    const key = a + '>' + b;
+    if (!(key in cache)) cache[key] = pathDistanceBetweenNodes(a, b);
+    return cache[key];
   };
 
   let best = null; let bestLen = Infinity;
   const used = new Array(routeIds.length).fill(false);
   const current = [];
 
+  // Считаем длину по дорожкам и не возвращаемся в начало: идём от точки к точке
   function backtrack() {
     if (current.length === routeIds.length) {
       let len = 0;
       for (let i = 0; i < current.length - 1; i++) len += dist(getNode(current[i]), getNode(current[i + 1]));
-      len += dist(getNode(current[current.length - 1]), getNode(current[0]));
-      
       if (len < bestLen) { bestLen = len; best = current.slice(); }
       return;
     }
@@ -132,9 +150,7 @@ function optimizeRouteOrder(routeIds) {
     }
   }
   backtrack();
-  const finalRoute = best || routeIds;
-  if (finalRoute.length > 2) finalRoute.push(finalRoute[0]);
-  return finalRoute;
+  return best || routeIds.slice();
 }
 
 async function getRouteFromAI(answers) {
@@ -175,7 +191,7 @@ ${locationList}
     if (!jsonMatch) throw new Error('ИИ вернул не JSON');
     
     let routeIds = JSON.parse(jsonMatch[0]);
-    routeIds = routeIds.filter(id => allowedIds.includes(id));
+    routeIds = [...new Set(routeIds.filter(id => allowedIds.includes(id)))].slice(0, 6);
     
     if (routeIds.length < 2) throw new Error('Недостаточно локаций');
     return routeIds;
@@ -280,6 +296,32 @@ document.addEventListener('DOMContentLoaded', function () {
   const popups = document.querySelectorAll('.popup');
   function closeAll() { popups.forEach(p => p.classList.remove('is-open')); }
 
+  window.openNewsPopup = function (title, content, imageUrl) {
+    const popup = document.getElementById('news-popup');
+    if (!popup) return;
+    closeAll();
+
+    const titleEl = popup.querySelector('#news-popup-title');
+    const textEl = popup.querySelector('#news-popup-text');
+    const img = popup.querySelector('#news-popup-img');
+
+    if (titleEl) titleEl.textContent = title || '';
+    if (textEl) textEl.textContent = content || '';
+
+    if (imageUrl) {
+      img.src = imageUrl;
+      img.alt = title || '';
+      img.style.display = 'block';
+    } else {
+      img.removeAttribute('src');
+      img.alt = '';
+      img.style.display = 'none';
+    }
+
+    popup.classList.add('is-open');
+    popup.setAttribute('aria-hidden', 'false');
+  };
+
   document.querySelectorAll('.pin').forEach(function (pin) {
     pin.addEventListener('click', function (event) {
       event.stopPropagation();
@@ -288,14 +330,6 @@ document.addEventListener('DOMContentLoaded', function () {
       const isOpen = popup.classList.contains('is-open');
       closeAll();
       if (!isOpen) popup.classList.add('is-open');
-    });
-  });
-
-  document.querySelectorAll('.news-card--clickable').forEach(function (card) {
-    card.addEventListener('click', function (event) {
-      event.stopPropagation();
-      const popup = document.getElementById('news-popup-' + card.dataset.news);
-      if (popup) { closeAll(); popup.classList.add('is-open'); }
     });
   });
 
@@ -456,6 +490,7 @@ window.addEventListener('load', function () {
   
   const newsContainer = document.getElementById('section-news');
   const menuContainer = document.getElementById('section-menu');
+  const eventsContainer = document.getElementById('section-Sign-upForEveningGatherings');
   const homeNewsContainer = document.querySelector('.news-block');
 
   function getBase64(file) {
@@ -466,68 +501,421 @@ window.addEventListener('load', function () {
       reader.onerror = error => reject(error);
     });
   }
+     async function checkUserRole(session) {
+    if (!session) return null;
+    
+    const { data, error } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', session.user.id)
+      .maybeSingle();
 
-  async function loadNews() {
-    const { data } = await supabase.from('news').select('*').order('created_at', { ascending: false });
-    if (!newsContainer) return;
-
-    newsContainer.innerHTML = '<h2 class="section__title">Навіны</h2>';
-    const addBtn = document.createElement('button');
-    addBtn.className = 'moderator-only btn-add'; addBtn.id = 'btn-add-news'; 
-    addBtn.textContent = '➕ Добавить новость'; addBtn.style.display = 'none';
-    newsContainer.appendChild(addBtn);
-
-    if (homeNewsContainer && data) {
-      const featured = data.filter(n => n.is_featured).slice(0, 3);
-      homeNewsContainer.innerHTML = '<h2 class="news-block__title">Навіны</h2>';
-      featured.forEach(n => {
-        homeNewsContainer.innerHTML += `<article class="news-card news-card--clickable" data-news="${n.id}">
-            <h3 class="news-card__title">${n.title}</h3>
-            <p class="news-card__text">${n.content.substring(0, 100)}...</p>
-          </article>`;
-      });
+    if (error) {
+      console.error('Ошибка чтения роли:', error);
+      return null;
     }
 
-    if (data) {
+    if (!data) {
+      const { data: newRole, error: insertError } = await supabase
+        .from('user_roles')
+        .insert({ user_id: session.user.id, role: 'user' })
+        .select()
+        .single();
+      
+      if (insertError) {
+        console.error('Ошибка создания роли:', insertError);
+        return null;
+      }
+      return newRole.role;
+    }
+
+    return data.role;
+  }
+  let newsCache = [];
+
+  function renderHomeFeatured(items) {
+    const homeBlock = document.querySelector('.news-block');
+    if (!homeBlock) return;
+
+    homeBlock.querySelectorAll('.dynamic-home-news').forEach(el => el.remove());
+
+    const emptyEl = homeBlock.querySelector('.dynamic-home-empty');
+    if (emptyEl) emptyEl.remove();
+
+    // На Главной странице только главные новости. Остальные — во вкладке «Навіны».
+    const featured = (items || []).filter(n => n && n.is_featured);
+
+    if (!featured.length) {
+      const empty = document.createElement('p');
+      empty.className = 'section__empty-text dynamic-home-empty';
+      empty.textContent = 'Галоўных навін пакуль няма.';
+      homeBlock.appendChild(empty);
+      return;
+    }
+
+    featured.forEach(n => {
+      const card = document.createElement('article');
+      card.className = 'news-card news-card--clickable dynamic-home-news';
+
+      const title = document.createElement('h3');
+      title.className = 'news-card__title';
+      title.textContent = n.title || '';
+
+      const text = document.createElement('p');
+      text.className = 'news-card__text';
+      text.textContent = n.content || '';
+
+      card.appendChild(title);
+      card.appendChild(text);
+      card.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (window.openNewsPopup) window.openNewsPopup(n.title, n.content, n.image_url);
+      });
+
+      const heading = homeBlock.querySelector('.news-block__title');
+      if (heading && heading.nextSibling) homeBlock.insertBefore(card, heading.nextSibling);
+      else homeBlock.appendChild(card);
+    });
+  }
+
+  async function loadNews() {
+    if (!newsContainer) return;
+    
+    let addBtn = document.getElementById('btn-add-news');
+    if (!addBtn) {
+      addBtn = document.createElement('button');
+      addBtn.id = 'btn-add-news';
+      addBtn.className = 'btn-add moderator-only';
+      addBtn.textContent = ' Добавить новость';
+      newsContainer.insertBefore(addBtn, newsContainer.children[1]);
+    }
+    const featuredBtn = document.getElementById('btn-featured-news');
+
+    const { data: { session } } = await supabase.auth.getSession();
+    let isModerator = false;
+    if (session) {
+      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).maybeSingle();
+      isModerator = (roleData && roleData.role === 'moderator') || window.currentUserRole === 'moderator';
+    }
+    addBtn.style.display = isModerator ? 'block' : 'none';
+    if (featuredBtn) featuredBtn.style.display = isModerator ? 'block' : 'none';
+
+    const { data, error: newsError } = await supabase.from('news').select('*').order('created_at', { ascending: false });
+    if (newsError) console.error('Ошибка загрузки новостей:', newsError);
+    newsCache = data || [];
+    newsContainer.querySelectorAll('.dynamic-news').forEach(el => el.remove());
+
+    renderHomeFeatured(newsCache);
+
+    if (data && data.length > 0) {
       data.forEach(n => {
         const card = document.createElement('article');
-        card.className = 'news-card news-card--clickable';
+        card.className = 'news-card news-card--clickable dynamic-news';
         card.innerHTML = `
           <h3 class="news-card__title">${n.title}</h3>
           <p class="news-card__text">${n.content}</p>
         `;
-        card.onclick = () => {
-           const popup = document.getElementById('news-popup-1');
-           popup.querySelector('.popup__title').textContent = n.title;
-           popup.querySelector('.popup__text').innerHTML = n.content;
-           const img = popup.querySelector('.popup__img');
-           if (n.image_url) { img.src = n.image_url; img.style.display = 'block'; } else { img.style.display = 'none'; }
-           popup.classList.add('is-open');
-        };
+        card.addEventListener('click', (event) => {
+          event.stopPropagation();
+          if (window.openNewsPopup) window.openNewsPopup(n.title, n.content, n.image_url);
+        });
+
+        if (isModerator) {
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'card-delete';
+          deleteBtn.textContent = 'Удалить';
+          deleteBtn.addEventListener('click', async (event) => {
+            event.stopPropagation();
+            if (!confirm('Удалить новость «' + (n.title || '') + '»?')) return;
+
+            const { error } = await supabase.from('news').delete().eq('id', n.id);
+            if (error) {
+              console.error('Ошибка удаления новости:', error);
+              alert('Не удалось удалить новость: ' + error.message);
+              return;
+            }
+            loadNews();
+          });
+          card.appendChild(deleteBtn);
+        }
+
         newsContainer.appendChild(card);
       });
     }
-    
+  }
+
+  let editingEventId = null;
+
+  function seatsWord(n) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return 'место';
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'места';
+    return 'мест';
+  }
+
+  function toLocalInputValue(value) {
+    const date = new Date(value);
+    if (isNaN(date.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+      'T' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  function openEventModal(ev) {
+    editingEventId = ev ? ev.id : null;
+
+    const heading = document.getElementById('modal-add-event-title');
+    if (heading) heading.textContent = ev ? 'Редактировать мероприятие' : 'Добавить мероприятие';
+
+    document.getElementById('event-title').value = ev ? (ev.title || '') : '';
+    document.getElementById('event-desc').value = ev ? (ev.description || '') : '';
+    document.getElementById('event-start').value = ev ? toLocalInputValue(ev.starts_at) : '';
+    document.getElementById('event-end').value = ev ? toLocalInputValue(ev.ends_at) : '';
+    document.getElementById('event-seats').value = ev ? String(ev.seats || '') : '';
+
+    document.getElementById('modal-add-event').classList.add('is-open');
+  }
+
+  function formatEventDate(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (isNaN(date.getTime())) return '';
+    return date.toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  async function loadEvents() {
+    if (!eventsContainer) return;
+
+    const list = document.getElementById('events-list');
+    const emptyEl = document.getElementById('events-empty');
+    const addBtn = document.getElementById('btn-add-event');
+    if (!list) return;
+
     const { data: { session } } = await supabase.auth.getSession();
+    let isModerator = false;
     if (session) {
-      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).single();
-      if (roleData && roleData.role === 'moderator') addBtn.style.display = 'block';
+      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).maybeSingle();
+      isModerator = (roleData && roleData.role === 'moderator') || window.currentUserRole === 'moderator';
     }
+    if (addBtn) addBtn.style.display = isModerator ? 'block' : 'none';
+
+    const { data: events, error: eventsError } = await supabase
+      .from('events')
+      .select('*')
+      .order('starts_at', { ascending: true });
+    if (eventsError) console.error('Ошибка загрузки мероприятий:', eventsError);
+
+    const { data: signups, error: signupsError } = await supabase
+      .from('event_signups')
+      .select('id, event_id, user_id');
+    if (signupsError) console.error('Ошибка загрузки записей:', signupsError);
+
+    list.innerHTML = '';
+    const rows = events || [];
+    if (emptyEl) emptyEl.hidden = rows.length > 0;
+    if (!rows.length) return;
+
+    rows.forEach(ev => {
+      const mySignups = (signups || []).filter(s => String(s.event_id) === String(ev.id));
+      const seats = Number(ev.seats) || 0;
+      const left = Math.max(seats - mySignups.length, 0);
+      const mine = !!session && mySignups.some(s => s.user_id === session.user.id);
+
+      const card = document.createElement('article');
+      card.className = 'event-card';
+
+      const title = document.createElement('h3');
+      title.className = 'event-card__title';
+      title.textContent = ev.title || '';
+      card.appendChild(title);
+
+      if (ev.description) {
+        const text = document.createElement('p');
+        text.className = 'event-card__text';
+        text.textContent = ev.description;
+        card.appendChild(text);
+      }
+
+      const time = document.createElement('p');
+      time.className = 'event-card__time';
+      const from = formatEventDate(ev.starts_at);
+      const to = formatEventDate(ev.ends_at);
+      time.textContent = to ? from + ' – ' + to : from;
+      card.appendChild(time);
+
+      const seatsEl = document.createElement('p');
+      seatsEl.className = 'event-card__seats';
+      seatsEl.textContent = 'Свободных мест: ' + left + ' из ' + seats;
+      card.appendChild(seatsEl);
+
+      if (mine) {
+        const done = document.createElement('span');
+        done.className = 'event-card__done';
+        done.textContent = 'Вы записаны';
+        card.appendChild(done);
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'event-card__cancel';
+        cancelBtn.textContent = 'Отменить запись';
+        cancelBtn.addEventListener('click', async () => {
+          if (!session) return;
+          const { data: removed, error } = await supabase
+            .from('event_signups')
+            .delete()
+            .eq('event_id', ev.id)
+            .eq('user_id', session.user.id)
+            .select();
+          if (error) {
+            console.error('Ошибка отмены записи:', error);
+            alert('Не удалось отменить запись: ' + error.message);
+            return;
+          }
+          if (!removed || !removed.length) {
+            console.error('Отмена записи не сработала: база не удалила строку.');
+            alert('Не удалось отменить запись: база не разрешает удаление.');
+            return;
+          }
+          loadEvents();
+        });
+        card.appendChild(cancelBtn);
+      } else if (left <= 0) {
+        const full = document.createElement('span');
+        full.className = 'event-card__full';
+        full.textContent = 'Места кончились';
+        card.appendChild(full);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'event-card__btn';
+        btn.textContent = 'Записаться';
+        btn.addEventListener('click', async () => {
+          if (!session) {
+            alert('Войдите в аккаунт, чтобы записаться.');
+            return;
+          }
+          btn.disabled = true;
+
+          // Запись делает функция в базе: она проверяет места и не даёт занять лишние.
+          const { data: result, error } = await supabase.rpc('signup_for_event', { p_event_id: ev.id });
+          if (error) {
+            console.error('Ошибка записи на мероприятие:', error);
+            alert('Не удалось записаться: ' + error.message);
+            btn.disabled = false;
+            return;
+          }
+
+          if (result === 'full') {
+            alert('Места кончились.');
+          } else if (result === 'no_auth') {
+            alert('Войдите в аккаунт, чтобы записаться.');
+          } else if (result === 'no_event') {
+            alert('Мероприятие не найдено. Обновите страницу.');
+          } else if (result !== 'ok' && result !== 'already') {
+            alert('Не удалось записаться: непонятный ответ базы.');
+          }
+
+          loadEvents();
+        });
+        card.appendChild(btn);
+      }
+
+      if (isModerator) {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'card-edit';
+        editBtn.textContent = 'Редактировать';
+        editBtn.addEventListener('click', () => openEventModal(ev));
+        card.appendChild(editBtn);
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'card-delete';
+        deleteBtn.textContent = 'Удалить';
+        deleteBtn.addEventListener('click', async () => {
+          if (!confirm('Удалить мероприятие «' + (ev.title || '') + '»?')) return;
+
+          const { data: removed, error } = await supabase.from('events').delete().eq('id', ev.id).select();
+          if (error) {
+            console.error('Ошибка удаления мероприятия:', error);
+            alert('Не удалось удалить мероприятие: ' + error.message);
+            return;
+          }
+          if (!removed || !removed.length) {
+            console.error('Удаление мероприятия не сработало: база не удалила строку.');
+            alert('Не удалось удалить мероприятие: база не разрешает удаление.');
+            return;
+          }
+          loadEvents();
+        });
+        card.appendChild(deleteBtn);
+
+        const people = document.createElement('div');
+        people.className = 'event-card__people';
+        people.textContent = 'Загрузка списка…';
+        card.appendChild(people);
+
+        supabase.rpc('event_participants', { p_event_id: ev.id }).then(({ data, error }) => {
+          people.textContent = '';
+          if (error) {
+            console.error('Ошибка загрузки списка записавшихся:', error);
+            people.textContent = 'Список записавшихся не загрузился.';
+            return;
+          }
+          if (!data || !data.length) {
+            people.textContent = 'Пока никто не записался.';
+            return;
+          }
+
+          const label = document.createElement('p');
+          label.className = 'event-card__people-title';
+          label.textContent = 'Записались: ' + data.length;
+          people.appendChild(label);
+
+          data.forEach(person => {
+            const line = document.createElement('p');
+            line.className = 'event-card__people-item';
+            line.textContent = person.email;
+            people.appendChild(line);
+          });
+        });
+      }
+
+      list.appendChild(card);
+    });
   }
 
   async function loadMenu() {
-    const { data } = await supabase.from('menu').select('*').order('created_at', { ascending: false });
     if (!menuContainer) return;
+    
+    let addBtn = document.getElementById('btn-add-menu');
+    if (!addBtn) {
+      addBtn = document.createElement('button');
+      addBtn.id = 'btn-add-menu';
+      addBtn.className = 'btn-add moderator-only';
+      addBtn.textContent = ' Добавить блюдо';
+      menuContainer.insertBefore(addBtn, menuContainer.children[1]);
+    }
 
-    menuContainer.innerHTML = '<h2 class="section__title">Меню</h2>';
-    const addBtn = document.createElement('button');
-    addBtn.className = 'moderator-only btn-add'; addBtn.id = 'btn-add-menu'; 
-    addBtn.textContent = '➕ Добавить блюдо'; addBtn.style.display = 'none';
-    menuContainer.appendChild(addBtn);
+    const { data: { session } } = await supabase.auth.getSession();
+    let isModerator = false;
+    if (session) {
+      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).maybeSingle();
+      isModerator = (roleData && roleData.role === 'moderator') || window.currentUserRole === 'moderator';
+    }
+    addBtn.style.display = isModerator ? 'block' : 'none';
 
-    if (data) {
+    const { data } = await supabase.from('menu').select('*').order('created_at', { ascending: false });
+    menuContainer.querySelectorAll('.dynamic-menu').forEach(el => el.remove());
+
+    if (data && data.length > 0) {
       const list = document.createElement('div');
-      list.className = 'menu-list';
+      list.className = 'menu-list dynamic-menu';
       data.forEach(m => {
         const card = document.createElement('article');
         card.className = 'menu-card';
@@ -538,15 +926,29 @@ window.addEventListener('load', function () {
             <p class="menu-text">${m.description}</p>
           </div>
         `;
+
+        if (isModerator) {
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'card-delete';
+          deleteBtn.textContent = 'Удалить';
+          deleteBtn.addEventListener('click', async () => {
+            if (!confirm('Удалить блюдо «' + (m.title || '') + '»?')) return;
+
+            const { error } = await supabase.from('menu').delete().eq('id', m.id);
+            if (error) {
+              console.error('Ошибка удаления блюда:', error);
+              alert('Не удалось удалить блюдо: ' + error.message);
+              return;
+            }
+            loadMenu();
+          });
+          card.appendChild(deleteBtn);
+        }
+
         list.appendChild(card);
       });
       menuContainer.appendChild(list);
-    }
-
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', session.user.id).single();
-      if (roleData && roleData.role === 'moderator') addBtn.style.display = 'block';
     }
   }
 
@@ -557,42 +959,261 @@ window.addEventListener('load', function () {
     if (e.target && e.target.id === 'btn-add-menu') {
       document.getElementById('modal-add-menu').classList.add('is-open');
     }
+    if (e.target && e.target.id === 'btn-add-event') {
+      openEventModal(null);
+    }
+    if (e.target && e.target.id === 'save-event-btn') {
+      const titleInput = document.getElementById('event-title');
+      const descInput = document.getElementById('event-desc');
+      const startInput = document.getElementById('event-start');
+      const endInput = document.getElementById('event-end');
+      const seatsInput = document.getElementById('event-seats');
+
+      const title = (titleInput.value || '').trim();
+      const seats = parseInt(seatsInput.value, 10);
+
+      if (!title) {
+        alert('Введите название мероприятия.');
+        return;
+      }
+      if (!startInput.value) {
+        alert('Укажите время начала.');
+        return;
+      }
+      if (!endInput.value) {
+        alert('Укажите время окончания.');
+        return;
+      }
+      if (new Date(endInput.value) <= new Date(startInput.value)) {
+        alert('Время окончания должно быть позже начала.');
+        return;
+      }
+      if (!seats || seats < 1) {
+        alert('Укажите количество мест: целое число от 1.');
+        return;
+      }
+
+      const payload = {
+        title: title,
+        description: (descInput.value || '').trim(),
+        starts_at: new Date(startInput.value).toISOString(),
+        ends_at: new Date(endInput.value).toISOString(),
+        seats: seats
+      };
+
+      if (editingEventId != null) {
+        // Проверка мест и сохранение — в базе: иначе одновременная запись может
+        // занять место после проверки, и мест станет меньше, чем людей.
+        const { data: result, error } = await supabase.rpc('update_event', {
+          p_id: editingEventId,
+          p_title: payload.title,
+          p_description: payload.description,
+          p_starts_at: payload.starts_at,
+          p_ends_at: payload.ends_at,
+          p_seats: payload.seats
+        });
+
+        if (error) {
+          console.error('Ошибка изменения мероприятия:', error);
+          alert('Не удалось сохранить мероприятие: ' + error.message);
+          return;
+        }
+        if (result === 'no_rights') {
+          alert('Менять мероприятия может только модератор.');
+          return;
+        }
+        if (result === 'no_auth') {
+          alert('Войдите в аккаунт.');
+          return;
+        }
+        if (result === 'no_event') {
+          alert('Мероприятие не найдено. Обновите страницу.');
+          return;
+        }
+        if (result === 'bad_seats') {
+          alert('Количество мест должно быть не меньше 1.');
+          return;
+        }
+        if (result === 'bad_time') {
+          alert('Время окончания должно быть позже начала.');
+          return;
+        }
+        if (typeof result === 'string' && result.indexOf('too_many:') === 0) {
+          const taken = result.split(':')[1];
+          alert('Нельзя поставить ' + seats + ' ' + seatsWord(seats) + ': уже записались ' + taken + ' человек. Сначала освободите места.');
+          return;
+        }
+        if (result !== 'ok') {
+          alert('Не удалось сохранить мероприятие: непонятный ответ базы.');
+          return;
+        }
+      } else {
+        const { error } = await supabase.from('events').insert(payload);
+        if (error) {
+          console.error('Ошибка создания мероприятия:', error);
+          alert('Не удалось создать мероприятие: ' + error.message);
+          return;
+        }
+      }
+
+      titleInput.value = '';
+      descInput.value = '';
+      startInput.value = '';
+      endInput.value = '';
+      seatsInput.value = '';
+      editingEventId = null;
+      const heading = document.getElementById('modal-add-event-title');
+      if (heading) heading.textContent = 'Добавить мероприятие';
+      document.getElementById('modal-add-event').classList.remove('is-open');
+      loadEvents();
+    }
+    if (e.target && e.target.id === 'btn-featured-news') {
+      const list = document.getElementById('featured-news-list');
+      const rows = newsCache || [];
+      list.innerHTML = '';
+
+      if (!rows.length) {
+        const empty = document.createElement('p');
+        empty.className = 'featured-news-empty';
+        empty.textContent = 'Новостей пока нет.';
+        list.appendChild(empty);
+      }
+
+      rows.forEach(n => {
+        const label = document.createElement('label');
+        label.className = 'featured-news-item';
+
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.className = 'featured-news-check';
+        box.value = n.id;
+        box.checked = !!n.is_featured;
+
+        const text = document.createElement('span');
+        text.textContent = n.title || 'Без названия';
+
+        label.appendChild(box);
+        label.appendChild(text);
+        list.appendChild(label);
+      });
+
+      document.getElementById('modal-featured-news').classList.add('is-open');
+    }
+    if (e.target && e.target.id === 'save-featured-btn') {
+      const list = document.getElementById('featured-news-list');
+      const chosenIds = [...list.querySelectorAll('.featured-news-check:checked')].map(box => box.value);
+
+      const clear = await supabase.from('news').update({ is_featured: false }).eq('is_featured', true);
+      if (clear.error) {
+        console.error('Ошибка выбора главных новостей:', clear.error);
+        alert('Не удалось сохранить главные новости: ' + clear.error.message);
+        return;
+      }
+
+      if (chosenIds.length) {
+        const set = await supabase.from('news').update({ is_featured: true }).in('id', chosenIds);
+        if (set.error) {
+          console.error('Ошибка выбора главных новостей:', set.error);
+          alert('Не удалось сохранить главные новости: ' + set.error.message);
+          return;
+        }
+      }
+
+      document.getElementById('modal-featured-news').classList.remove('is-open');
+      loadNews();
+    }
     if (e.target && e.target.id === 'save-news-btn') {
-      const title = document.getElementById('news-title').value;
-      const desc = document.getElementById('news-desc').value;
-      const file = document.getElementById('news-image').files[0];
+      const titleInput = document.getElementById('news-title');
+      const descInput = document.getElementById('news-desc');
+      const fileInput = document.getElementById('news-image');
+      const title = titleInput.value.trim();
+      const desc = descInput.value.trim();
+      const file = fileInput.files[0];
+
+      if (!title) {
+        alert('Введите заголовок новости.');
+        titleInput.focus();
+        return;
+      }
+
       let imgUrl = '';
       if (file) imgUrl = await getBase64(file);
-      const isFeatured = confirm('Сделать эту новость главной (на Главной странице)?');
-      
-      await supabase.from('news').insert({ title, content: desc, image_url: imgUrl, is_featured: isFeatured });
+
+      const payload = { title, content: desc };
+      if (imgUrl) payload.image_url = imgUrl;
+
+      let { error } = await supabase.from('news').insert(payload);
+
+      // Если в таблице news нет столбца image_url — сохраняем новость без картинки.
+      if (error && /image_url/i.test(error.message) && payload.image_url) {
+        delete payload.image_url;
+        const retry = await supabase.from('news').insert(payload);
+        error = retry.error;
+        if (!error) {
+          alert('Новость сохранена без картинки: в таблице news нет столбца image_url. Добавьте его в Supabase, чтобы картинки сохранялись.');
+        }
+      }
+
+      if (error) {
+        console.error('Ошибка сохранения новости:', error);
+        alert('Не удалось сохранить новость: ' + error.message);
+        return;
+      }
+
       document.getElementById('modal-add-news').classList.remove('is-open');
+      titleInput.value = '';
+      descInput.value = '';
+      fileInput.value = '';
       loadNews();
     }
     if (e.target && e.target.id === 'save-menu-btn') {
-      const title = document.getElementById('menu-title').value;
-      const desc = document.getElementById('menu-desc').value;
-      const file = document.getElementById('menu-image').files[0];
+      const titleInput = document.getElementById('menu-title');
+      const descInput = document.getElementById('menu-desc');
+      const fileInput = document.getElementById('menu-image');
+      const title = titleInput.value.trim();
+      const desc = descInput.value.trim();
+      const file = fileInput.files[0];
+
+      if (!title) {
+        alert('Введите название блюда.');
+        titleInput.focus();
+        return;
+      }
+
       let imgUrl = '';
       if (file) imgUrl = await getBase64(file);
-      
-      await supabase.from('menu').insert({ title, description: desc, image_url: imgUrl });
+
+      const payload = { title, description: desc, image_url: imgUrl };
+      let { error } = await supabase.from('menu').insert(payload);
+
+      // Если в таблице menu нет столбца image_url — сохраняем блюдо без картинки.
+      if (error && /image_url/i.test(error.message) && imgUrl) {
+        delete payload.image_url;
+        const retry = await supabase.from('menu').insert(payload);
+        error = retry.error;
+        if (!error) {
+          alert('Блюдо сохранено без картинки: в таблице menu нет столбца image_url.');
+        }
+      }
+
+      if (error) {
+        console.error('Ошибка сохранения блюда:', error);
+        alert('Не удалось сохранить блюдо: ' + error.message);
+        return;
+      }
+
       document.getElementById('modal-add-menu').classList.remove('is-open');
+      titleInput.value = '';
+      descInput.value = '';
+      fileInput.value = '';
       loadMenu();
     }
   });
 
-   btnRegister?.addEventListener('click', async () => {
-    const { error } = await supabase.auth.signUp({
-      email: emailInput.value,
-      password: passInput.value,
-    });
-
-    if (error) {
-      statusEl.textContent = 'Ошибка: ' + error.message;
-    } else {
-      statusEl.textContent = 'Успешно! Теперь войдите.';
-    }
+  btnRegister?.addEventListener('click', async () => {
+    const { error } = await supabase.auth.signUp({ email: emailInput.value, password: passInput.value });
+    if (error) statusEl.textContent = 'Ошибка: ' + error.message;
+    else statusEl.textContent = 'Успешно! Теперь войдите.';
   });
 
   btnLogin?.addEventListener('click', async () => {
@@ -622,10 +1243,10 @@ window.addEventListener('load', function () {
         if (userEmail) userEmail.textContent = email;
       }
       
+      window.currentUserRole = await checkUserRole(session);
+      
       loadPhotos();
       loadRoutes();
-      loadNews();
-      loadMenu();
       
     } else {
       if (authForm) authForm.style.display = 'flex';
@@ -634,12 +1255,13 @@ window.addEventListener('load', function () {
       
       if (gallery) gallery.innerHTML = '';
       if (routesListEl) routesListEl.innerHTML = '';
-      document.querySelectorAll('.moderator-only').forEach(el => el.style.display = 'none');
-      loadNews();
-      loadMenu();
+      window.currentUserRole = null;
     }
+    
+    loadNews();
+    loadMenu();
+    loadEvents();
   }
-
   function closeViewer() { 
     if (viewer) {
       viewer.classList.remove('is-open'); 
